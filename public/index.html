@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f3ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0f11" media="(prefers-color-scheme: dark)">
+<title>Focustime</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f3ef; --card: #fff; --fill: #efede8; --line: #e7e5df;
+    --text: #1c1c1e; --muted: #6e6e73; --faint: #a3a3a8;
+    --focus: #17945c; --focus-soft: #e1f3e8; --on-focus: #fff; --danger: #c23b3b;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f0f11; --card: #1a1a1d; --fill: #242428; --line: #2a2a2f;
+      --text: #f2f2f3; --muted: #9d9da4; --faint: #66666c;
+      --focus: #3fcf8b; --focus-soft: #13291c; --on-focus: #07140d; --danger: #ff7a7a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; min-height: 100dvh; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  button:disabled { opacity: .55; }
+  svg { flex: none; }
+  h1, h2 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+
+  /* Shell: slim top bar, thumb-reachable tab bar at the bottom */
+  .top {
+    position: sticky; top: 0; z-index: 2;
+    display: flex; align-items: center; justify-content: space-between;
+    min-height: 52px; padding: env(safe-area-inset-top) 20px 0;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: -.01em; }
+  .brand i { width: 10px; height: 10px; border-radius: 50%; background: var(--focus); }
+  .link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--muted); font-size: 15px; }
+  .tabs {
+    position: fixed; inset: auto 0 0; z-index: 2;
+    display: grid; grid-template-columns: repeat(2, min(180px, 50%)); justify-content: center;
+    padding: 6px 16px max(6px, env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--card) 85%, transparent);
+    backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px);
+    border-top: 1px solid var(--line);
+  }
+  .tab {
+    display: grid; justify-items: center; gap: 2px; min-height: 52px; padding-top: 6px;
+    color: var(--faint); text-decoration: none; font-size: 12px; font-weight: 600;
+    transition: transform 160ms var(--ease-out);
+  }
+  .tab svg { width: 24px; height: 24px; }
+  .tab[aria-current] { color: var(--focus); }
+  .tab:active { transform: scale(.97); }
+
+  main {
+    max-width: 520px; margin: 0 auto; display: grid; gap: 20px;
+    padding: 4px 16px calc(100px + env(safe-area-inset-bottom));
+  }
+  main > * { min-width: 0; }
+  .title { padding: 4px 4px 0; }
+  .title h1 { margin: 0; font-size: 30px; line-height: 1.15; letter-spacing: -.025em; }
+  .title p { margin: 6px 0 0; color: var(--muted); }
+
+  .card { background: var(--card); border-radius: 22px; padding: 20px; box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / .04); }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .card-head span { color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
+  h2 { margin: 0; font-size: 19px; letter-spacing: -.015em; }
+  .hint { margin: -10px 0 20px; color: var(--muted); font-size: 15px; }
+  .muted { margin: 0; color: var(--muted); }
+  .label { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .err { margin: 0; color: var(--danger); font-size: 15px; }
+  .err:empty { display: none; }
+
+  /* Forms */
+  .stack { display: grid; gap: 18px; }
+  .pair { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px; }
+  /* minmax(0,1fr): native date/time inputs have a wide intrinsic width that would overflow the column */
+  .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .field legend { padding: 0; margin-bottom: 8px; }
+  input {
+    width: 100%; height: 50px; padding: 0 12px; border: 0; border-radius: 14px;
+    background: var(--fill); color: var(--text); font: inherit; font-size: 16px; font-weight: 400;
+    appearance: none; -webkit-appearance: none; text-align: left;
+  }
+  input::-webkit-date-and-time-value { text-align: left; }
+  .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .chip { position: relative; }
+  .chip input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .chip span {
+    display: grid; place-items: center; height: 46px; border-radius: 14px;
+    background: var(--fill); color: var(--text); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums;
+    transition: transform 160ms var(--ease-out), background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+  }
+  .chip input:checked + span { background: var(--focus-soft); color: var(--focus); box-shadow: inset 0 0 0 2px var(--focus); }
+  .chip input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .chip:active span { transform: scale(.97); }
+
+  .btn {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    width: 100%; height: 54px; border: 0; border-radius: 16px; font-size: 16px; font-weight: 600;
+    transition: transform 160ms var(--ease-out), background-color 150ms ease;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn svg { width: 20px; height: 20px; }
+  .primary { background: var(--text); color: var(--bg); }
+  .ghost { background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
+  .icon {
+    display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px;
+    border: 0; border-radius: 12px; background: none; color: var(--muted);
+    transition: transform 160ms var(--ease-out), background-color 150ms ease;
+  }
+  .icon svg { width: 18px; height: 18px; }
+  .icon:active { transform: scale(.94); }
+
+  /* Lists (people, plans, sessions) */
+  .item { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 0; }
+  .item + .item { border-top: 1px solid var(--line); }
+  .item-main { flex: 1; min-width: 0; }
+  .item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .item-sub { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .item > b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .you { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--fill); color: var(--muted); font-size: 12px; font-weight: 600; vertical-align: 2px; }
+  .avatar {
+    display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%;
+    background: var(--fill); color: var(--muted); font-weight: 700;
+  }
+  .item.on .avatar { background: var(--focus-soft); color: var(--focus); box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--focus); }
+  .item.on > b { color: var(--focus); }
+  .list { margin-top: 24px; }
+  .list .label { margin-bottom: 4px; }
+
+  /* Me: the focus hero */
+  .hero { display: grid; justify-items: center; padding: 28px 20px 32px; text-align: center; transition: background-color 250ms ease, box-shadow 250ms ease; }
+  .hero.on { background: var(--focus-soft); box-shadow: none; }
+  .status {
+    display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 6px 14px; border-radius: 999px;
+    background: var(--fill); color: var(--muted); font-size: 14px; font-weight: 600;
+  }
+  .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .hero.on .status { background: var(--card); color: var(--focus); }
+  .hero.on .status i { background: var(--focus); }
+  .big { margin: 22px 0 0; font-size: 54px; font-weight: 700; line-height: 1; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+  .sub { margin: 10px 0 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .toggle {
+    width: 152px; height: 152px; margin-top: 30px; border: 0; border-radius: 50%;
+    background: var(--focus); color: var(--on-focus); font-size: 18px; font-weight: 700;
+    box-shadow: 0 14px 32px -14px var(--focus);
+    transition: transform 160ms var(--ease-out), background-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
+  }
+  .toggle:active { transform: scale(.97); }
+  .hero.on .toggle { background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--line), 0 10px 28px -16px rgb(0 0 0 / .3); }
+
+  /* Me: stats */
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tile { display: grid; gap: 2px; padding: 14px 16px; border-radius: 16px; background: var(--fill); }
+  .tile span { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .tile b { font-size: 24px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; margin: 28px 0 12px; }
+  .chart-head span { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; height: 168px; }
+  .bar { display: grid; grid-template-rows: auto 1fr auto; gap: 6px; text-align: center; }
+  .bar em { min-height: 16px; font-style: normal; font-size: 11px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar div { display: flex; align-items: flex-end; border-radius: 8px; background: var(--fill); overflow: hidden; }
+  .bar i { width: 100%; border-radius: 8px; background: var(--focus); opacity: .5; }
+  .bar span { font-size: 12px; color: var(--muted); }
+  .bar.today i { opacity: 1; }
+  .bar.today span, .bar.today em { color: var(--text); font-weight: 700; }
+
+  /* Share dialog: fades and settles in from 96%, closes a bit faster than it opens */
+  dialog {
+    width: min(360px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: 26px;
+    background: var(--card); color: var(--text); text-align: center;
+    transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out), overlay 220ms allow-discrete, display 220ms allow-discrete;
+  }
+  dialog:not([open]) { opacity: 0; transform: scale(.97); transition-duration: 150ms; }
+  @starting-style { dialog[open] { opacity: 0; transform: scale(.96); } }
+  dialog::backdrop { background: rgb(0 0 0 / .5); transition: opacity 220ms ease, overlay 220ms allow-discrete, display 220ms allow-discrete; }
+  dialog:not([open])::backdrop { opacity: 0; }
+  @starting-style { dialog[open]::backdrop { opacity: 0; } }
+  dialog h2 { margin-bottom: 6px; }
+  /* QR stays black on white in dark mode too: not every scanner reads inverted codes */
+  .qr { margin: 20px 0 12px; border-radius: 14px; overflow: hidden; }
+  .qr svg { display: block; width: 100%; height: auto; }
+  #share-url { margin-bottom: 20px; word-break: break-all; font-size: 15px; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .ghost:hover, .icon:hover { background: var(--fill); }
+    .link:hover { color: var(--text); }
+    .tab:hover:not([aria-current]) { color: var(--muted); }
+  }
+  /* Reduced motion keeps the fades and colour changes, drops the scaling */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after, ::backdrop { transform: none !important; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="brand"><i></i>Focustime</span>
+  <button type="button" class="link" id="logout" data-act="logout" hidden>Log out</button>
+</header>
+<main id="app"></main>
+<nav class="tabs" id="tabs" aria-label="Main" hidden>
+  <a class="tab" href="#/" data-v="board">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+    Board
+  </a>
+  <a class="tab" href="#/me" data-v="me">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4"/><path d="m12 14 3-3"/><circle cx="12" cy="14" r="8"/></svg>
+    Me
+  </a>
+</nav>
+<dialog id="share" closedby="any" aria-labelledby="share-title">
+  <h2 id="share-title">Open Focustime on a phone</h2>
+  <p class="muted">Point the phone camera at the code. The phone must be on the same Wi&#8209;Fi.</p>
+  <div class="qr" id="qr"></div>
+  <p class="muted" id="share-url"></p>
+  <button type="button" class="btn primary" data-act="close">Done</button>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const pad = n => String(n).padStart(2, '0');
+const dur = ms => {
+  const m = Math.floor(ms / 60000), h = Math.floor(m / 60);
+  return h ? (m % 60 ? `${h}h ${m % 60}m` : `${h}h`) : `${m}m`;
+};
+const short = ms => { const m = Math.round(ms / 60000), h = Math.floor(m / 60); return h ? `${h}h${m % 60 ? pad(m % 60) : ''}` : `${m}m`; };
+const clock = ms => {
+  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), rest = `${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+  return h ? `${h}:${rest}` : rest;
+};
+const hm = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const midnight = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d; };
+function relDay(t) {
+  const diff = Math.round((midnight(t) - midnight(Date.now())) / 864e5); // round: DST days are 23/25 h
+  if (diff === 0) return 'Today';
+  if (diff === -1) return 'Yesterday';
+  if (diff === 1) return 'Tomorrow';
+  return new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+}
+// Only touch the DOM when the markup changed, so buttons aren't swapped out mid-tap.
+const put = (el, html) => { if (el && el._html !== html) el.innerHTML = el._html = html; };
+const isActive = (r, now) => r.start_ms <= now && (r.end_ms == null || r.end_ms > now);
+const X_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+const QR_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg>';
+
+// Clip rows to now and merge overlaps, so a manual session running into a plan counts once.
+function merge(rows, now) {
+  const out = [];
+  rows.filter(r => r.start_ms < now)
+    .map(r => [r.start_ms, Math.min(r.end_ms ?? now, now)])
+    .sort((a, b) => a[0] - b[0])
+    .forEach(([s, e]) => {
+      const last = out.at(-1);
+      if (last && s <= last[1]) last[1] = Math.max(last[1], e);
+      else if (e > s) out.push([s, e]);
+    });
+  return out;
+}
+const within = (iv, from, to) => iv.reduce((t, [s, e]) => t + Math.max(0, Math.min(e, to) - Math.max(s, from)), 0);
+console.assert(JSON.stringify(merge([{ start_ms: 0, end_ms: 5 }, { start_ms: 3, end_ms: 4 },
+  { start_ms: 6, end_ms: null }, { start_ms: 20, end_ms: 30 }], 10)) === '[[0,5],[6,10]]', 'merge self-check');
+
+async function api(path, body, method) {
+  const r = await fetch('/api/' + path, {
+    method: method || (body ? 'POST' : 'GET'),
+    headers: body ? { 'content-type': 'application/json' } : {},
+    body: body && JSON.stringify(body),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== 'join') location.hash = '#join';
+  if (!r.ok) throw new Error(data.error || 'Something went wrong');
+  return data;
+}
+
+// Routing: each view gets a generation number; timers and late responses from old views are dropped.
+let gen = 0, timers = [];
+function every(ms, fn, g) {
+  if (g === gen) timers.push(setInterval(async () => { try { await fn(); } catch {} }, ms));
+}
+async function route() {
+  const g = ++gen;
+  timers.forEach(clearInterval);
+  timers = [];
+  const view = location.hash === '#join' ? showJoin : location.hash === '#/me' ? showMe : showBoard;
+  try { await view(g); } catch (e) { if (g === gen && location.hash !== '#join') app.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  if (g === gen) scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
+
+function setNav(v) {
+  $('#tabs').hidden = $('#logout').hidden = !v;
+  for (const a of document.querySelectorAll('.tab')) {
+    a.dataset.v === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  }
+}
+
+function showJoin() {
+  setNav(null);
+  app.innerHTML = `
+    <div class="title" style="margin-top:6vh"><h1>Join Focustime</h1>
+      <p>See who is in focus, and track your own focus time.</p></div>
+    <form id="join" class="card stack">
+      <label class="field">Username<input name="name" required minlength="2" maxlength="24" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label class="field">Passcode<input name="passcode" type="password" required minlength="4" autocomplete="current-password"></label>
+      <p class="err" role="alert"></p>
+      <button class="btn primary">Join</button>
+      <p class="muted" style="font-size:14px">New username? That creates your account. Existing one? Enter its passcode.</p>
+    </form>`;
+}
+
+async function showBoard(g) {
+  setNav('board');
+  let data = await api('board');
+  if (g !== gen) return;
+  app.innerHTML = `<div id="board" style="display:grid;gap:20px"></div>
+    <button type="button" class="btn ghost" data-act="share">${QR_ICON}Show QR code to invite people</button>`;
+  const draw = () => {
+    const now = Date.now();
+    const on = u => u.focusing && !(u.until && u.until <= now); // planned end passed since last poll
+    const row = u => `
+      <div class="item${on(u) ? ' on' : ''}">
+        <span class="avatar" aria-hidden="true">${esc(u.name[0].toUpperCase())}</span>
+        <div class="item-main">
+          <div class="item-title">${esc(u.name)}${u.name === data.me ? '<span class="you">you</span>' : ''}</div>
+          ${on(u) ? `<div class="item-sub">${u.until ? `Until ${hm(u.until)}` : `Since ${hm(u.since)}`}</div>` : ''}
+        </div>
+        ${on(u) ? `<b>${dur(now - u.since)}</b>` : ''}
+      </div>`;
+    const focusing = data.users.filter(on), idle = data.users.filter(u => !on(u));
+    put($('#board'), `
+      <div class="title"><h1>Board</h1>
+        <p>${focusing.length ? `${focusing.length} of ${data.users.length} in focus right now` : 'Nobody is in focus right now'}</p></div>
+      <section class="card"><div class="card-head"><h2>In focus</h2><span>${focusing.length}</span></div>
+        ${focusing.map(row).join('') || '<p class="muted">Nobody yet. Be the first.</p>'}</section>
+      <section class="card"><div class="card-head"><h2>Not in focus</h2><span>${idle.length}</span></div>
+        ${idle.map(row).join('') || '<p class="muted">Everyone is focusing.</p>'}</section>`);
+  };
+  draw();
+  every(1000, draw, g);
+  every(15000, async () => { data = await api('board'); draw(); }, g);
+}
+
+let rows = [], myName = '';
+async function loadMe() { ({ rows, name: myName } = await api('me')); }
+
+async function showMe(g) {
+  setNav('me');
+  await loadMe();
+  if (g !== gen) return;
+  const next = new Date(Math.ceil(Date.now() / 900e3) * 900e3); // next quarter hour
+  const lengths = [25, 50, 60, 90, 120, 180];
+  app.innerHTML = `
+    <div class="title"><h1>${esc(myName)}</h1><p>Your focus time</p></div>
+    <section class="card hero" id="now">
+      <p class="status"><i></i><span id="status"></span></p>
+      <p class="big" id="big"></p>
+      <p class="sub" id="sub"></p>
+      <button type="button" class="toggle" id="toggle"></button>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Plan a focus block</h2></div>
+      <p class="hint">Focus turns on and off by itself at these times.</p>
+      <form id="plan" class="stack">
+        <div class="pair">
+          <label class="field">Day<input type="date" name="day" required value="${next.toLocaleDateString('sv-SE')}"></label>
+          <label class="field">Start<input type="time" name="time" required value="${next.toTimeString().slice(0, 5)}"></label>
+        </div>
+        <fieldset class="field"><legend>Length</legend>
+          <div class="chips">${lengths.map(m => `
+            <label class="chip"><input type="radio" name="len" value="${m}"${m === 60 ? ' checked' : ''}><span>${dur(m * 60000)}</span></label>`).join('')}
+          </div>
+        </fieldset>
+        <p class="err" role="alert"></p>
+        <button class="btn primary">Add plan</button>
+      </form>
+      <div id="upcoming"></div>
+    </section>
+    <section class="card" id="stats"></section>
+    <section class="card" id="recent"></section>`;
+  drawMe();
+  every(1000, drawMe, g);
+  every(30000, async () => { await loadMe(); drawMe(); }, g);
+}
+
+function drawMe() {
+  const toggle = $('#toggle');
+  if (!toggle) return;
+  const now = Date.now(), active = rows.filter(r => isActive(r, now)), on = active.length > 0;
+  const since = Math.min(...active.map(r => r.start_ms));
+  const until = on && active.every(r => r.end_ms) && Math.max(...active.map(r => r.end_ms));
+  const iv = merge(rows, now);
+  const dayStart = back => { const d = midnight(now); d.setDate(d.getDate() - back); return d.getTime(); };
+  const today = within(iv, dayStart(0), now);
+
+  $('#now').classList.toggle('on', on);
+  $('#status').textContent = on ? 'In focus' : 'Not in focus';
+  $('#big').textContent = on ? clock(now - since) : dur(today);
+  $('#sub').textContent = on ? (until ? `Until ${hm(until)} · ${dur(until - now)} left` : `Since ${hm(since)}`) : 'focused today';
+  toggle.dataset.act = on ? 'stop' : 'start';
+  if (toggle.textContent !== (on ? 'Stop focus' : 'Start focus')) toggle.textContent = on ? 'Stop focus' : 'Start focus';
+
+  const upcoming = rows.filter(r => r.start_ms > now);
+  put($('#upcoming'), upcoming.length ? `<div class="list"><p class="label">Upcoming</p>${upcoming.map(r => `
+    <div class="item">
+      <div class="item-main"><div class="item-title">${relDay(r.start_ms)}</div>
+        <div class="item-sub">${hm(r.start_ms)} – ${hm(r.end_ms)} · ${dur(r.end_ms - r.start_ms)}</div></div>
+      <button type="button" class="icon" data-act="delplan" data-id="${r.id}" aria-label="Delete plan, ${relDay(r.start_ms)} ${hm(r.start_ms)}">${X_ICON}</button>
+    </div>`).join('')}</div>` : '');
+
+  const weekStart = dayStart((new Date(now).getDay() + 6) % 7); // Monday
+  const days = [6, 5, 4, 3, 2, 1, 0].map(b => ({ t: dayStart(b), ms: within(iv, dayStart(b), dayStart(b - 1)), today: b === 0 }));
+  const max = Math.max(...days.map(d => d.ms), 1);
+  put($('#stats'), `
+    <div class="card-head"><h2>Stats</h2></div>
+    <div class="tiles">${[['Today', dur(today)], ['This week', dur(within(iv, weekStart, now))],
+      ['All time', dur(within(iv, 0, now))], ['Sessions', iv.length]].map(([k, v]) => `
+      <div class="tile"><span>${k}</span><b>${v}</b></div>`).join('')}
+    </div>
+    <div class="chart-head"><p class="label">Last 7 days</p><span>${dur(days.reduce((t, d) => t + d.ms, 0))}</span></div>
+    <div class="bars">${days.map(d => `
+      <div class="bar${d.today ? ' today' : ''}"><em>${d.ms >= 60000 ? short(d.ms) : ''}</em>
+        <div><i style="height:${Math.round(d.ms / max * 100)}%"></i></div>
+        <span>${new Date(d.t).toLocaleDateString([], { weekday: 'short' })}</span></div>`).join('')}
+    </div>`);
+
+  put($('#recent'), `<div class="card-head"><h2>Recent sessions</h2></div>` + (iv.slice(-10).reverse().map(([s, e]) => `
+    <div class="item">
+      <div class="item-main"><div class="item-title">${relDay(s)}</div>
+        <div class="item-sub">${hm(s)} – ${e === now ? 'now' : hm(e)}</div></div>
+      <b>${dur(e - s)}</b>
+    </div>`).join('') || '<p class="muted">No sessions yet. Start one above.</p>'));
+}
+
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, data = Object.fromEntries(new FormData(f)), btn = f.querySelector('button'), err = f.querySelector('.err');
+  btn.disabled = true;
+  err.textContent = '';
+  try {
+    if (f.id === 'join') {
+      await api('join', data);
+      location.hash = '#/';
+    } else if (f.id === 'plan') {
+      const start = new Date(`${data.day}T${data.time}`).getTime(); // parsed as local time
+      await api('plans', { start, end: start + data.len * 60000 });
+      await loadMe();
+      drawMe();
+    }
+  } catch (ex) {
+    err.textContent = ex.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  b.disabled = true;
+  try {
+    const act = b.dataset.act;
+    if (act === 'logout') {
+      await api('logout', {});
+      location.hash = '#join';
+      return;
+    }
+    if (act === 'close') return $('#share').close();
+    if (act === 'share') {
+      const { url, svg } = await api('share');
+      $('#qr').innerHTML = svg; // server-generated from our own URL, not user input
+      $('#share-url').textContent = url;
+      $('#share').showModal();
+      return;
+    }
+    if (act === 'start' || act === 'stop') await api('focus/' + act, {});
+    if (act === 'delplan') await api('plans/' + b.dataset.id, null, 'DELETE');
+    await loadMe();
+    drawMe();
+  } catch (ex) {
+    alert(ex.message);
+  } finally {
+    b.disabled = false;
+  }
+});
+
+route();
+</script>
+</body>
+</html>
