@@ -172,6 +172,9 @@ async function api(req, res, route) {
       `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${MONTH / 1000}`;
     return send(res, status, data, cookie ? { "set-cookie": cookie } : {});
   }
+  // public on purpose: the wall dashboard shows names and focus status without a login
+  if (route === "GET /api/dashboard")
+    return send(res, 200, { users: q.board.all({ now: Date.now() }) });
 
   const sid = /(?:^|;\s*)sid=([\w-]+)/.exec(req.headers.cookie || "")?.[1];
   const me = sid && q.sessionUser.get(sid, Date.now() - MONTH);
@@ -259,6 +262,7 @@ if (require.main === module) {
     console.log(
       `Focustime running at ${url}  (on this machine: http://localhost:${port}/)`,
     );
+    console.log(`Dashboard, no login needed: ${url}#/dashboard`);
     console.log(`Scan to open it on your phone:\n\n${terminalQr(url)}`);
   });
 }

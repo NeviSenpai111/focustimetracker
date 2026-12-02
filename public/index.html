@@ -178,6 +178,30 @@
   .bar.today i { opacity: 1; }
   .bar.today span, .bar.today em { color: var(--text); font-weight: 700; }
 
+  /* Dashboard: a wall view that grows with the screen. No motion: it is live data, redrawn every minute. */
+  main.wide { max-width: none; padding: 4px 20px calc(32px + env(safe-area-inset-bottom)); }
+  .dash { display: grid; gap: 28px; }
+  .dash-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+  .dash-head h1 { font-size: clamp(30px, 4.2vw, 64px); }
+  .dash-head p { font-size: clamp(15px, 1.4vw, 20px); }
+  .dash-head time { font-size: clamp(22px, 3vw, 48px); font-weight: 700; line-height: 1.15; letter-spacing: -.02em; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .title .stale { color: var(--danger); }
+  .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 22vw, 320px), 1fr)); gap: clamp(10px, 1.2vw, 20px); }
+  .person { display: grid; gap: 4px; min-width: 0; padding: clamp(16px, 1.6vw, 28px); border-radius: 22px; background: var(--focus-soft); }
+  .person p { margin: 0; }
+  .person-top { display: flex; align-items: center; gap: 10px; min-width: 0; margin-bottom: 10px; }
+  .person .avatar { background: var(--card); color: var(--focus); }
+  .person-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: clamp(17px, 1.5vw, 26px); }
+  .person-time { font-size: clamp(30px, 3.4vw, 56px); font-weight: 700; line-height: 1.05; letter-spacing: -.035em; color: var(--focus); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .person-sub { color: var(--muted); font-size: clamp(13px, 1.1vw, 18px); font-variant-numeric: tabular-nums; }
+  .idle { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 5px 14px 5px 5px; border-radius: 999px;
+    background: var(--card); box-shadow: 0 0 0 1px var(--line); font-weight: 600; font-size: clamp(15px, 1.2vw, 20px);
+  }
+  .pill .avatar { width: 30px; height: 30px; font-size: 14px; }
+  a.link { display: inline-flex; align-items: center; justify-self: start; text-decoration: none; }
+
   /* Share dialog: fades and settles in from 96%, closes a bit faster than it opens */
   dialog {
     width: min(360px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: 26px;
@@ -297,7 +321,8 @@ async function route() {
   const g = ++gen;
   timers.forEach(clearInterval);
   timers = [];
-  const view = location.hash === '#join' ? showJoin : location.hash === '#/me' ? showMe : showBoard;
+  const view = { '#join': showJoin, '#/me': showMe, '#/dashboard': showDashboard }[location.hash] || showBoard;
+  app.classList.toggle('wide', view === showDashboard);
   try { await view(g); } catch (e) { if (g === gen && location.hash !== '#join') app.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   if (g === gen) scrollTo(0, 0);
 }
@@ -321,7 +346,40 @@ function showJoin() {
       <p class="err" role="alert"></p>
       <button class="btn primary">Join</button>
       <p class="muted" style="font-size:14px">New username? That creates your account. Existing one? Enter its passcode.</p>
-    </form>`;
+    </form>
+    <a class="link" href="#/dashboard" style="justify-self:center">Just looking? Open the dashboard</a>`;
+}
+
+// Wall view, no login: everyone's status, refreshed every 15 s, with a warning when the data goes stale.
+async function showDashboard(g) {
+  setNav(null);
+  let users = (await api('dashboard')).users, lastOk = Date.now();
+  if (g !== gen) return;
+  app.innerHTML = '<div id="dash" class="dash"></div>';
+  const avatar = u => `<span class="avatar" aria-hidden="true">${esc(u.name[0].toUpperCase())}</span>`;
+  const draw = () => {
+    const now = Date.now(), on = u => u.focusing && !(u.until && u.until <= now);
+    const focusing = users.filter(on), idle = users.filter(u => !on(u)), stale = now - lastOk > 45e3;
+    put($('#dash'), `
+      <div class="dash-head">
+        <div class="title"><h1>${focusing.length ? `${focusing.length} in focus` : 'Nobody in focus'}</h1>
+          <p${stale ? ' class="stale"' : ''}>${stale ? `Can't reach the server · last update ${hm(lastOk)}`
+            : focusing.length ? `out of ${users.length}` : `${users.length} ${users.length === 1 ? 'person' : 'people'}`}</p></div>
+        <time>${hm(now)}</time>
+      </div>
+      ${focusing.length ? `<div class="people">${focusing.map(u => `
+        <article class="person">
+          <div class="person-top">${avatar(u)}<span class="person-name">${esc(u.name)}</span></div>
+          <p class="person-time">${dur(now - u.since)}</p>
+          <p class="person-sub">${u.until ? `Until ${hm(u.until)}` : `Since ${hm(u.since)}`}</p>
+        </article>`).join('')}</div>` : ''}
+      ${idle.length ? `<section><p class="label">Not in focus</p><div class="idle">${idle.map(u => `
+        <span class="pill">${avatar(u)}${esc(u.name)}</span>`).join('')}</div></section>` : ''}
+      <a class="link" href="#/me">Track your own focus</a>`);
+  };
+  draw();
+  every(1000, draw, g);
+  every(15000, async () => { users = (await api('dashboard')).users; lastOk = Date.now(); draw(); }, g);
 }
 
 async function showBoard(g) {

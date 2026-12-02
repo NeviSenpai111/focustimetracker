@@ -33,7 +33,16 @@ test('join: create, log in again, reject bad input', async () => {
   assert.equal((await join('carol', '12')).status, 400);
 });
 
-test('everything except join needs a session', async () => {
+test('dashboard works without logging in', async () => {
+  const { cookie } = await join('hana', 'pass1');
+  await call('focus/start', { cookie, body: {} });
+  const { status, data } = await call('dashboard');
+  assert.equal(status, 200);
+  assert.ok(data.users.find(u => u.name === 'hana').focusing);
+  assert.equal(data.me, undefined);
+});
+
+test('everything except join and dashboard needs a session', async () => {
   assert.equal((await call('board')).status, 401);
   assert.equal((await call('me')).status, 401);
   assert.equal((await call('focus/start', { body: {} })).status, 401);
