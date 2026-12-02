@@ -200,6 +200,10 @@
     background: var(--card); box-shadow: 0 0 0 1px var(--line); font-weight: 600; font-size: clamp(15px, 1.2vw, 20px);
   }
   .pill .avatar { width: 30px; height: 30px; font-size: 14px; }
+  .plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(240px, 24vw, 360px), 1fr)); gap: 8px; margin-top: 10px; }
+  .plan { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 16px 12px 12px; border-radius: 16px; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+  .plan .item-title { font-size: clamp(16px, 1.3vw, 22px); }
+  .plan .item-sub { font-size: clamp(14px, 1.1vw, 18px); }
   a.link { display: inline-flex; align-items: center; justify-self: start; text-decoration: none; }
   .dash-wrap { display: grid; gap: 28px; align-items: start; }
   .qr-card { display: flex; align-items: center; gap: 16px; }
@@ -364,7 +368,7 @@ function showJoin() {
 // Wall view, no login: everyone's status, refreshed every 15 s, with a warning when the data goes stale.
 async function showDashboard(g) {
   setNav(null);
-  let [{ users }, { url, svg }] = await Promise.all([api('dashboard'), api('share')]), lastOk = Date.now();
+  let [{ users, planned }, { url, svg }] = await Promise.all([api('dashboard'), api('share')]), lastOk = Date.now();
   if (g !== gen) return;
   // svg is server-generated from our own URL, not user input
   app.innerHTML = `<div class="dash-wrap"><div id="dash" class="dash"></div>
@@ -375,6 +379,7 @@ async function showDashboard(g) {
   const draw = () => {
     const now = Date.now(), on = u => u.focusing && !(u.until && u.until <= now);
     const focusing = users.filter(on), idle = users.filter(u => !on(u)), stale = now - lastOk > 45e3;
+    const soon = planned.filter(p => p.start_ms > now); // a started plan shows up under "in focus" on the next poll
     put($('#dash'), `
       <div class="dash-head">
         <div class="title"><h1>${focusing.length ? `${focusing.length} in focus` : 'Nobody in focus'}</h1>
@@ -390,11 +395,14 @@ async function showDashboard(g) {
         </article>`).join('')}</div>` : ''}
       ${idle.length ? `<section><p class="label">Not in focus</p><div class="idle">${idle.map(u => `
         <span class="pill">${avatar(u)}${esc(u.name)}</span>`).join('')}</div></section>` : ''}
+      ${soon.length ? `<section><p class="label">Planned</p><div class="plans">${soon.map(p => `
+        <div class="plan">${avatar(p)}<div class="item-main"><div class="item-title">${esc(p.name)}</div>
+          <div class="item-sub">${relDay(p.start_ms)} · ${hm(p.start_ms)} – ${hm(p.end_ms)}</div></div></div>`).join('')}</div></section>` : ''}
       <a class="link" href="#/me">Track your own focus</a>`);
   };
   draw();
   every(1000, draw, g);
-  every(15000, async () => { users = (await api('dashboard')).users; lastOk = Date.now(); draw(); }, g);
+  every(15000, async () => { ({ users, planned } = await api('dashboard')); lastOk = Date.now(); draw(); }, g);
 }
 
 async function showBoard(g) {

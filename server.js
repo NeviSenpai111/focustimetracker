@@ -48,6 +48,9 @@ const q = {
            CASE WHEN COUNT(f.id) > 0 AND COUNT(f.id) = COUNT(f.end_ms) THEN MAX(f.end_ms) END AS until
     FROM users u LEFT JOIN focus f ON f.user_id = u.id AND ${ACTIVE}
     GROUP BY u.id ORDER BY u.name COLLATE NOCASE`),
+  // manual sessions always start at "now", so a future start_ms is always a plan
+  planned: db.prepare(`SELECT u.name, f.start_ms, f.end_ms FROM focus f JOIN users u ON u.id = f.user_id
+                       WHERE f.start_ms > ? ORDER BY f.start_ms LIMIT 30`),
   myRows: db.prepare(
     "SELECT id, start_ms, end_ms FROM focus WHERE user_id = ? ORDER BY start_ms",
   ),
@@ -173,8 +176,13 @@ async function api(req, res, route) {
     return send(res, status, data, cookie ? { "set-cookie": cookie } : {});
   }
   // public on purpose: the wall dashboard shows names, focus status and the join QR without a login
-  if (route === "GET /api/dashboard")
-    return send(res, 200, { users: q.board.all({ now: Date.now() }) });
+  if (route === "GET /api/dashboard") {
+    const now = Date.now();
+    return send(res, 200, {
+      users: q.board.all({ now }),
+      planned: q.planned.all(now),
+    });
+  }
   if (route === "GET /api/share") {
     const url = lanUrl();
     return send(res, 200, {

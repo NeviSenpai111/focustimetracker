@@ -36,9 +36,12 @@ test('join: create, log in again, reject bad input', async () => {
 test('dashboard works without logging in', async () => {
   const { cookie } = await join('hana', 'pass1');
   await call('focus/start', { cookie, body: {} });
+  const start = Date.now() + 3600e3;
+  await call('plans', { cookie, body: { start, end: start + 1800e3 } });
   const { status, data } = await call('dashboard');
   assert.equal(status, 200);
   assert.ok(data.users.find(u => u.name === 'hana').focusing);
+  assert.deepEqual(data.planned, [{ name: 'hana', start_ms: start, end_ms: start + 1800e3 }]); // running session not listed
   assert.equal(data.me, undefined);
 });
 
