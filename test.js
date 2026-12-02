@@ -42,7 +42,7 @@ test('dashboard works without logging in', async () => {
   assert.equal(data.me, undefined);
 });
 
-test('everything except join and dashboard needs a session', async () => {
+test('everything except join, dashboard and share needs a session', async () => {
   assert.equal((await call('board')).status, 401);
   assert.equal((await call('me')).status, 401);
   assert.equal((await call('focus/start', { body: {} })).status, 401);
@@ -84,10 +84,9 @@ test('plans switch focus on, and only the owner can delete them', async () => {
   assert.equal((await call(`plans/${later.data.id}`, { cookie: bob, method: 'DELETE' })).status, 200);
 });
 
-test('share returns the network link and its QR code', async () => {
-  assert.equal((await call('share')).status, 401);
-  const { cookie } = await join('gina', 'pass1');
-  const { data } = await call('share', { cookie });
+test('share returns the network link and its QR code, no login needed', async () => {
+  const { status, data } = await call('share');
+  assert.equal(status, 200);
   assert.match(data.url, /^http:\/\/[\d.]+:\d+\/$/);
   assert.equal(new URL(data.url).port, String(server.address().port));
   assert.match(data.svg, /^<svg[^>]*viewBox/);

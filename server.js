@@ -172,9 +172,16 @@ async function api(req, res, route) {
       `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${MONTH / 1000}`;
     return send(res, status, data, cookie ? { "set-cookie": cookie } : {});
   }
-  // public on purpose: the wall dashboard shows names and focus status without a login
+  // public on purpose: the wall dashboard shows names, focus status and the join QR without a login
   if (route === "GET /api/dashboard")
     return send(res, 200, { users: q.board.all({ now: Date.now() }) });
+  if (route === "GET /api/share") {
+    const url = lanUrl();
+    return send(res, 200, {
+      url,
+      svg: qr(url).createSvgTag({ cellSize: 1, margin: 4, scalable: true }),
+    });
+  }
 
   const sid = /(?:^|;\s*)sid=([\w-]+)/.exec(req.headers.cookie || "")?.[1];
   const me = sid && q.sessionUser.get(sid, Date.now() - MONTH);
@@ -195,13 +202,6 @@ async function api(req, res, route) {
     return send(res, 200, { me: me.name, users: q.board.all({ now }) });
   if (route === "GET /api/me")
     return send(res, 200, { name: me.name, rows: q.myRows.all(uid) });
-  if (route === "GET /api/share") {
-    const url = lanUrl();
-    return send(res, 200, {
-      url,
-      svg: qr(url).createSvgTag({ cellSize: 1, margin: 4, scalable: true }),
-    });
-  }
   if (route === "POST /api/focus/start") {
     if (!q.isActive.get({ uid, now })) q.addFocus.run(uid, now, null);
     return send(res, 200, {});

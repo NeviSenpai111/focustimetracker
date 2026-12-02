@@ -201,6 +201,17 @@
   }
   .pill .avatar { width: 30px; height: 30px; font-size: 14px; }
   a.link { display: inline-flex; align-items: center; justify-self: start; text-decoration: none; }
+  .dash-wrap { display: grid; gap: 28px; align-items: start; }
+  .qr-card { display: flex; align-items: center; gap: 16px; }
+  .qr-card .qr { flex: none; width: 104px; margin: 0; border-radius: 10px; }
+  .qr-card p { margin: 4px 0 0; font-size: 14px; }
+  .qr-card .qr-url { word-break: break-all; }
+  /* Wide screens: the QR card sits in its own column and stays put while the list scrolls */
+  @media (min-width: 900px) {
+    .dash-wrap { grid-template-columns: minmax(0, 1fr) clamp(220px, 18vw, 300px); }
+    .qr-card { position: sticky; top: 72px; flex-direction: column; align-items: stretch; text-align: center; }
+    .qr-card .qr { width: 100%; }
+  }
 
   /* Share dialog: fades and settles in from 96%, closes a bit faster than it opens */
   dialog {
@@ -353,9 +364,13 @@ function showJoin() {
 // Wall view, no login: everyone's status, refreshed every 15 s, with a warning when the data goes stale.
 async function showDashboard(g) {
   setNav(null);
-  let users = (await api('dashboard')).users, lastOk = Date.now();
+  let [{ users }, { url, svg }] = await Promise.all([api('dashboard'), api('share')]), lastOk = Date.now();
   if (g !== gen) return;
-  app.innerHTML = '<div id="dash" class="dash"></div>';
+  // svg is server-generated from our own URL, not user input
+  app.innerHTML = `<div class="dash-wrap"><div id="dash" class="dash"></div>
+    <aside class="card qr-card"><div class="qr">${svg}</div>
+      <div><h2>Join Focustime</h2><p class="muted">Scan with your phone camera. Same Wi&#8209;Fi only.</p>
+        <p class="muted qr-url">${esc(url.replace(/^http:\/\/|\/$/g, ''))}</p></div></aside></div>`;
   const avatar = u => `<span class="avatar" aria-hidden="true">${esc(u.name[0].toUpperCase())}</span>`;
   const draw = () => {
     const now = Date.now(), on = u => u.focusing && !(u.until && u.until <= now);
